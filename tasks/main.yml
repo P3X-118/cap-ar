@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2023 Slavi Pantaleev
+# SPDX-FileCopyrightText: 2025 Suguru Hirahara
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Perform Cap Standalone installation tasks
+  when: cap_enabled | bool
+  tags:
+    - setup-all
+    - setup-cap
+    - install-all
+    - install-cap
+  block:
+    - name: Validate Cap Standalone configuration
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/validate_config.yml"
+    - name: Install Cap Standalone
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/install.yml"
+
+- name: Perform Cap Standalone uninstallation tasks
+  when: not cap_enabled | bool
+  tags:
+    - setup-all
+    - setup-cap
+  block:
+    - name: Uninstall Cap Standalone
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/uninstall.yml"

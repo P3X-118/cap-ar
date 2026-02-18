@@ -1,0 +1,206 @@
+# SPDX-FileCopyrightText: 2023 - 2024 Nikita Chernyi
+# SPDX-FileCopyrightText: 2023 - 2025 Slavi Pantaleev
+# SPDX-FileCopyrightText: 2024 Sergio Durigan Junior
+# SPDX-FileCopyrightText: 2025 MASH project contributors
+# SPDX-FileCopyrightText: 2025 Suguru Hirahara
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+# Project source code URL: https://github.com/tiagozip/cap
+
+cap_enabled: true
+
+cap_identifier: cap
+cap_base_path: "/{{ cap_identifier }}"
+cap_data_path: "{{ cap_base_path }}/data"
+
+# renovate: datasource=docker depName=tiago2/cap versioning=semver
+cap_version: 2.1.4
+
+cap_uid: ""
+cap_gid: ""
+
+# The scheme used for serving Cap Standalone.
+cap_scheme: https
+
+# The hostname at which Cap Standalone is served.
+cap_hostname: ""
+
+# The path at which Cap Standalone is served.
+# This value must be `/`, as the subpath can only be specified with "cap_environment_variables_webroot".
+cap_path_prefix: /
+
+cap_container_image: "{{ cap_container_image_registry_prefix }}tiago2/cap:{{ cap_container_image_tag }}"
+cap_container_image_tag: "{{ cap_version }}"
+cap_container_image_registry_prefix: "{{ cap_container_image_registry_prefix_upstream }}"
+cap_container_image_registry_prefix_upstream: "{{ cap_container_image_registry_prefix_upstream_default }}"
+cap_container_image_registry_prefix_upstream_default: docker.io/
+cap_container_image_force_pull: "{{ cap_container_image.endswith(':latest') }}"
+
+cap_container_image_self_build: false
+cap_container_image_self_build_name: "tiago2/cap:{{ cap_container_image_self_build_repo_version }}"
+cap_container_image_self_build_repo: "https://github.com/tiagozip/cap.git"
+cap_container_image_self_build_repo_version: "{{ cap_version if cap_version != 'latest' else 'main' }}"
+cap_container_image_self_build_src_files_path: "{{ cap_base_path }}/docker-src"
+
+# The base container network. It will be auto-created by this role if it doesn't exist already.
+cap_container_network: "{{ cap_identifier }}"
+
+# Control if the container network is deleted on uninstalling.
+cap_container_network_deletion_enabled: true
+
+# Specify how the container publishes its HTTP port (as defined by `cap_container_http_port`).
+#
+# Takes an "<ip>:<port>" or "<port>" value (e.g. "127.0.0.1:2586"), or empty string to not expose.
+cap_container_http_host_bind_port: ""
+
+# The port number in the container
+cap_container_http_port: 3000
+
+# A list of additional container networks that the container would be connected to.
+# The role does not create these networks, so make sure they already exist.
+# Use this to expose this container to another reverse proxy, which runs in a different container network.
+cap_container_additional_networks: "{{ cap_container_additional_networks_auto + cap_container_additional_networks_custom }}"
+cap_container_additional_networks_auto: []
+cap_container_additional_networks_custom: []
+
+# A list of additional "volumes" to mount in the container.
+# This list gets populated dynamically at runtime. You can provide a different default value,
+# if you wish to mount your own files into the container.
+# Contains definition objects like this: `{"type": "bind", "src": "/outside", "dst": "/inside", "options": "readonly"}.
+# See the `--mount` documentation for the `docker run` command.
+cap_container_additional_volumes: "{{ cap_container_additional_volumes_auto + cap_container_additional_volumes_custom }}"
+cap_container_additional_volumes_auto: []
+cap_container_additional_volumes_custom: []
+
+# cap_container_labels_traefik_enabled controls whether labels to assist a Traefik reverse-proxy will be attached to the container.
+# See `../templates/labels.j2` for details.
+#
+# To inject your own other container labels, see `cap_container_labels_additional_labels_custom`.
+cap_container_labels_traefik_enabled: true
+cap_container_labels_traefik_docker_network: "{{ cap_container_network }}"
+cap_container_labels_traefik_hostname: "{{ cap_hostname }}"
+# The path prefix must either be `/` or not end with a slash (e.g. `/cap`).
+cap_container_labels_traefik_path_prefix: "{{ cap_path_prefix }}"
+cap_container_labels_traefik_rule: "Host(`{{ cap_container_labels_traefik_hostname }}`){% if cap_container_labels_traefik_path_prefix != '/' %} && PathPrefix(`{{ cap_container_labels_traefik_path_prefix }}`){% endif %}"
+cap_container_labels_traefik_priority: 0
+cap_container_labels_traefik_entrypoints: web-secure
+cap_container_labels_traefik_tls: "{{ cap_container_labels_traefik_entrypoints != 'web' }}"
+cap_container_labels_traefik_tls_certResolver: default  # noqa var-naming
+
+# Controls which additional headers to attach to all HTTP requests.
+# To add your own custom request headers, use `cap_container_labels_traefik_additional_request_headers_custom`
+cap_container_labels_traefik_additional_request_headers: "{{ cap_container_labels_traefik_additional_request_headers_auto | combine(cap_container_labels_traefik_additional_request_headers_custom) }}"
+cap_container_labels_traefik_additional_request_headers_auto: {}
+cap_container_labels_traefik_additional_request_headers_custom: {}
+
+# Controls which additional headers to attach to all HTTP responses.
+# To add your own custom response headers, use `cap_container_labels_traefik_additional_response_headers_custom`
+cap_container_labels_traefik_additional_response_headers: "{{ cap_container_labels_traefik_additional_response_headers_auto | combine(cap_container_labels_traefik_additional_response_headers_custom) }}"
+cap_container_labels_traefik_additional_response_headers_auto: |
+  {{
+    {}
+    | combine ({'X-XSS-Protection': cap_http_header_xss_protection} if cap_http_header_xss_protection else {})
+    | combine ({'X-Content-Type-Options': cap_http_header_content_type_options} if cap_http_header_content_type_options else {})
+    | combine ({'Content-Security-Policy': cap_http_header_content_security_policy} if cap_http_header_content_security_policy else {})
+    | combine ({'Permissions-Policy': cap_http_header_permissions_policy} if cap_http_header_permissions_policy else {})
+    | combine ({'Strict-Transport-Security': cap_http_header_strict_transport_security} if cap_http_header_strict_transport_security and cap_container_labels_traefik_tls else {})
+  }}
+cap_container_labels_traefik_additional_response_headers_custom: {}
+
+# cap_container_labels_additional_labels contains a multiline string with additional labels to add to the container label file.
+# See `../templates/labels.j2` for details.
+# To add your own custom labels, use `cap_container_labels_additional_labels_custom`
+#
+# Example:
+# cap_container_labels_additional_labels_custom:
+#   - my.label=1
+#   - another.label="here"
+cap_container_labels_additional_labels: "{{ cap_container_labels_additional_labels_auto + cap_container_labels_additional_labels_custom }}"
+cap_container_labels_additional_labels_auto: []
+cap_container_labels_additional_labels_custom: []
+
+# A list of extra arguments to pass to the container (`docker create` command)
+cap_container_extra_arguments: "{{ cap_container_extra_arguments_auto + cap_container_extra_arguments_custom }}"
+cap_container_extra_arguments_auto: []
+cap_container_extra_arguments_custom: []
+
+# Specifies the value of the `X-XSS-Protection` header
+# Stops pages from loading when they detect reflected cross-site scripting (XSS) attacks.
+#
+# Learn more about it is here:
+# - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-XSS-Protection
+# - https://portswigger.net/web-security/cross-site-scripting/reflected
+cap_http_header_xss_protection: "1; mode=block"
+
+# Specifies the value of the `X-Content-Type-Options` header.
+# See: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options
+cap_http_header_content_type_options: nosniff
+
+# Specifies the value of the `Content-Security-Policy` header.
+# See: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy
+cap_http_header_content_security_policy: frame-ancestors 'self'
+
+# Specifies the value of the `Permissions-Policy` header.
+# See: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Permissions-Policy
+cap_http_header_permissions_policy: "{{ 'interest-cohort=()' if cap_floc_optout_enabled else '' }}"
+
+# Specifies the value of the `Strict-Transport-Security` header.
+# See: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security
+cap_http_header_strict_transport_security: "max-age=31536000; includeSubDomains{{ '; preload' if cap_hsts_preload_enabled else '' }}"
+
+# Controls whether to send a "Permissions-Policy interest-cohort=();" header along with all responses
+#
+# Learn more about what it is here:
+# - https://www.eff.org/deeplinks/2021/03/googles-floc-terrible-idea
+# - https://paramdeo.com/blog/opting-your-website-out-of-googles-floc-network
+# - https://amifloced.org/
+#
+# Of course, a better solution is to just stop using browsers (like Chrome), which participate in such tracking practices.
+# See: `cap_http_header_permissions_policy`
+cap_floc_optout_enabled: true
+
+# Controls if HSTS preloading is enabled
+#
+# In its strongest and recommended form, the [HSTS policy](https://www.chromium.org/hsts) includes all subdomains, and
+# indicates a willingness to be "preloaded" into browsers:
+# `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`
+# For more information visit:
+# - https://en.wikipedia.org/wiki/HTTP_Strict_Transport_Security
+# - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security
+# - https://hstspreload.org/#opt-in
+# See: `cap_http_header_strict_transport_security`
+cap_hsts_preload_enabled: false
+
+# List of systemd services that the Cap Standalone systemd service depends on
+cap_systemd_required_services_list: "{{ cap_systemd_required_services_list_default + cap_systemd_required_services_list_auto + cap_systemd_required_services_list_custom }}"
+cap_systemd_required_services_list_default: "{{ [devture_systemd_docker_base_docker_service_name] if devture_systemd_docker_base_docker_service_name else [] }}"
+cap_systemd_required_services_list_auto: []
+cap_systemd_required_services_list_custom: []
+
+# List of systemd services that the Cap Standalone systemd service wants
+cap_systemd_wanted_services_list: "{{ cap_systemd_wanted_services_list_default + cap_systemd_wanted_services_list_auto + cap_systemd_wanted_services_list_custom }}"
+cap_systemd_wanted_services_list_default: []
+cap_systemd_wanted_services_list_auto: []
+cap_systemd_wanted_services_list_custom: []
+
+# Specify the timezone
+cap_environment_variables_tz: UTC
+
+cap_environment_variables_admin_key: ""
+
+cap_environment_variables_ratelimit_ip_header: x-forwarded-for
+
+# Additional environment variables.
+cap_environment_variables_additional_variables: ""
+
+# cap_restart_necessary controls whether the Cap Standalone systemd
+# service will be restarted (when true) or merely started (when false) by the
+# systemd service manager role (when conditional restart is enabled).
+#
+# This value is automatically computed during installation based on whether
+# any configuration files, the systemd service file, or the container image changed.
+# The default of `false` means "no restart needed" — appropriate when the role's
+# installation tasks haven't run (e.g., due to --tags skipping them).
+cap_restart_necessary: false
